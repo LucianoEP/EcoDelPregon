@@ -5,6 +5,7 @@
 (function () {
   'use strict';
   document.documentElement.classList.add('js');
+  try { console.info('El eco del pregón · revisión ' + (document.querySelector('meta[name=version]') || {}).content); } catch (e) {}
 
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
@@ -35,7 +36,7 @@
   var master = reproductores[0], otro = reproductores[1];
   var bucle = false, cruzando = false, cruceT = null, XF = 2.5;
   /* fondos con ritmo propio, hechos para empalmar exacto: se repiten sin fundido (no se desfasan) */
-  var EXACTOS = /(latido|respiracion)\.mp3$/;
+  var EXACTOS = /(latido|respiracion)\.mp3(\?|$)/;
   var modo = 'nodo';                  // 'nodo' = sonido de la escena · 'clip' = pieza del ensamble
   var boxActual = null, boxVisual = null;
   var fadeT = null;
@@ -573,7 +574,8 @@
     'act-cercana': 'una voz cercana', 'act-festiva': 'una voz festiva'
   };
   function val(grupo) { var r = $('input[name="' + grupo + '"]:checked'); return r ? r.id : ''; }
-  function clipDe(k) { return CLIPS[val(k)] || CLIP_BASE[k]; }
+  var VER = (document.querySelector('meta[name=version]') || {}).content;
+  function clipDe(k) { var s = CLIPS[val(k)] || CLIP_BASE[k]; return VER ? s + '?v=' + VER : s; }
 
   var ensRes = $('#ens-resultado'), listas = {}, clipT = null, clipFin = null;
   var ENS_INICIO = 'Tocá cada pieza: suena y se suma al pregón.';
