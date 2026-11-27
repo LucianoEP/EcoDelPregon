@@ -722,3 +722,31 @@ html { scroll-padding-top: 5rem; scroll-padding-bottom: 6.5rem; }
   .portada-botones .btn-peq { min-height: 2.75rem; padding: .3rem .5rem; font-size: .74rem; }
   .btn-retomar { grid-column: 1 / -1; }
 }
+
+/* ==========================================================
+   REVISIÓN TÉCNICA FINAL (compatibilidad con Safari)
+   ========================================================== */
+.escena-texto { -webkit-backdrop-filter: blur(3px); }
+/* el origen de giro de los dibujos SVG se mide igual en todos los navegadores */
+.baul-tapa, .papeles, .co-latido { transform-box: view-box; }
+/* Con JavaScript, el sonido usa los controles propios (▶ ↻); sin JavaScript, los del navegador */
+html.js audio[data-node-audio] { display: none; }
+html:not(.js) audio[data-node-audio] { display: block; width: 100%; margin-top: .7rem; }
+
+/* ==========================================================
+   REVISIÓN 10
+   ========================================================== */
+/* Finales descubiertos (escena de cierre) */
+.finales { margin: 1.1rem 0 1.2rem; padding: 1rem 1.1rem 1.1rem; border-radius: 1rem; background: var(--boton); color: var(--titulo); box-shadow: var(--sombra); }
+.finales-tit { margin: 0 0 .7rem; font-family: 'Montserrat', sans-serif; font-weight: 700; font-size: .85rem !important; letter-spacing: 1.2px; text-transform: uppercase; border: 0 !important; padding: 0 !important; }
+.finales-tit b { color: var(--fondo); font-size: 1.1rem; }
+.finales-lista { list-style: none; margin: 0; padding: 0 !important; display: grid; gap: .5rem; counter-reset: fin; }
+.finales-lista li { counter-increment: fin; position: relative; display: flex; align-items: center; gap: .7rem; min-height: 2.75rem; padding: .45rem .8rem; border-radius: .7rem; border: 2px dashed rgba(253, 251, 247, .45); font-size: 1rem; margin: 0 !important; }
+.finales-lista li::before { content: counter(fin); flex: 0 0 auto; display: grid; place-items: center; width: 1.9rem; height: 1.9rem; border-radius: 50%; border: 2px solid rgba(253, 251, 247, .6); font-family: 'Montserrat', sans-serif; font-weight: 700; font-size: .85rem; }
+.finales-lista li:not(.descubierto) .fin-nombre { display: none; }
+.finales-lista li:not(.descubierto)::after { content: "Final por descubrir"; font-style: italic; opacity: .75; }
+.finales-lista li.descubierto { border-style: solid; border-color: var(--fondo); background: rgba(229, 193, 88, .16); }
+.finales-lista li.descubierto::before { content: "✓"; background: var(--fondo); border-color: var(--fondo); color: var(--boton); }
+.finales-lista .fin-nombre { font-family: 'Caveat', cursive; font-size: 1.5rem; line-height: 1.1; }
+.finales-pista { margin: .8rem 0 0 !important; font-size: .95rem !important; border: 0 !important; padding: 0 !important; }
+.finales-pista a { color: var(--fondo) !important; }

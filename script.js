@@ -35,6 +35,10 @@
   reproductores.forEach(function (a) { a.preload = 'auto'; });
   var master = reproductores[0], otro = reproductores[1];
   var bucle = false, cruzando = false, cruceT = null, XF = 2.5;
+  /* En iPhone y iPad el volumen solo lo maneja la persona (siempre vale 1): ahí los fondos
+     se repiten de forma nativa, porque un fundido cruzado sonaría doble y cortaría de golpe. */
+  var volumenFijo = (function () { try { var a = new Audio(); a.volume = 0.5; return a.volume !== 0.5; } catch (e) { return false; } })();
+  if (/[?&]volfijo/.test(location.search)) volumenFijo = true;   // para probar el comportamiento de iPhone
   /* fondos con ritmo propio, hechos para empalmar exacto: se repiten sin fundido (no se desfasan) */
   var EXACTOS = /(latido|respiracion)\.mp3(\?|$)/;
   var modo = 'nodo';                  // 'nodo' = sonido de la escena · 'clip' = pieza del ensamble
@@ -58,7 +62,12 @@
     desbloqueado = true; desbloqueadoEn = Date.now();
     document.body.classList.add('sonido-activo');
     reproductores.forEach(function (a) {   // iOS: cada reproductor se habilita dentro del gesto
-      try { a.src = SIL; var p = a.play(); if (p && p.catch) p.catch(function () {}); } catch (e) {}
+      try {
+        a.src = SIL; var p = a.play();
+        if (p && p.catch) p.catch(function (err) {
+          if (err && err.name === 'NotAllowedError') { desbloqueado = false; document.body.classList.remove('sonido-activo'); }
+        });
+      } catch (e) {}
     });
     reproducirNodo();
   }
@@ -124,17 +133,18 @@
     var destino = abs(src);
     /* mismo fondo que ya suena (p. ej. el acorde cálido): sigue sin cortar */
     var exacto = EXACTOS.test(destino);
-    if (loop && sonandoMaster() && master.src === destino) { bucle = !exacto; master.loop = exacto; fundir(1, 400); return; }
+    var nativo = exacto || volumenFijo;
+    if (loop && sonandoMaster() && master.src === destino) { bucle = !nativo; master.loop = nativo; fundir(1, 400); return; }
     var arrancar = function () {
       cortarOtro(); quitarAviso(boxActual);
-      bucle = !!loop && !exacto; master.loop = !!loop && exacto;
+      bucle = !!loop && !nativo; master.loop = !!loop && nativo;
       master.src = destino; master.volume = 0; master.muted = silencio;
       var p = master.play();
       if (p && p.catch) p.catch(function (err) {
         if (err && err.name === 'NotSupportedError' && boxActual) mostrarErrorSonido(boxActual);
         else marcar(boxVisual, 'pend');
       });
-      fundir(1, 700);
+      fundir(1, loop ? 700 : 60);
     };
     if (sonandoMaster()) fundir(0, 300, arrancar); else arrancar();
   }
@@ -216,7 +226,10 @@
     if (p && p.catch) p.catch(function () { if (nodoActual().contains(v)) jugarMudo(v); });
   }
   $$('video').forEach(function (v) {
-    v.addEventListener('ended', function () { if (nodoActual().contains(v)) resaltarSiguiente(); });
+    v.addEventListener('ended', function () {
+      if (nodoActual().contains(v)) resaltarSiguiente();
+      setTimeout(function () { if (v.ended) { try { v.load(); } catch (e) {} } }, 500);
+    });
   });
 
   /* ---------- controles del sonido (▶/⏸, ↻, "Tocá para escuchar") ---------- */
@@ -346,14 +359,15 @@
     cortarAdelanto();
     cancelarClip();
     $$('.acciones .listo').forEach(function (a) { a.classList.remove('listo'); });
-    window.scrollTo(0, 0);
+    var raiz = document.documentElement, sb = raiz.style.scrollBehavior;
+    raiz.style.scrollBehavior = 'auto'; window.scrollTo(0, 0); raiz.style.scrollBehavior = sb;
     var nodo = nodoActual();
     var h1t = $('h1', nodo);
     document.title = nodo.id === 'portada' ? 'El eco del pregón · Narrativa interactiva' : (h1t ? h1t.textContent + ' · ' : '') + 'El eco del pregón';
     /* al entrar a una etapa nueva del día, primero su pantalla de título */
     if (/^nodo\d/.test(nodo.id)) guardado.set('ultima', nodo.id);
     if (nodo.id === 'mapa') {
-      var vh = $('.volver-historia', nodo), ult = guardado.get('ultima');
+      var vh = $('.volver-historia', nodo), ult = guardado.get('ultima');   /* (los finales descubiertos no se borran al volver a jugar) */
       if (vh) { vh.setAttribute('href', '#' + (ult || 'nodo01')); vh.textContent = ult ? '← Volver a la escena' : 'Empezar la historia →'; }
       var mm = $('.media-mapa', nodo);   // en celular arranca mostrando la Etapa 1 (arriba a la derecha)
       if (mm) requestAnimationFrame(function () { if (mm.scrollWidth > mm.clientWidth) mm.scrollLeft = mm.scrollWidth; });
@@ -367,12 +381,26 @@
     } else { reproducirNodo(); alEntrar(nodo); }
     centrarPanos(nodo);
     precargar(nodo);
-    if (nodo.id === 'nodo26') dibujarTarjeta();
+    var fin = nodo.id.match(/^nodo25([abc])$/);
+    if (fin) { var fs = guardado.get('finales') || ''; if (fs.indexOf(fin[1]) < 0) guardado.set('finales', fs + fin[1]); }
+    if (nodo.id === 'nodo26') { dibujarTarjeta(); pintarFinales(); }
     /* el foco pasa al título de la nueva pantalla (teclado y lectores de pantalla) */
     var h1 = $('h1', nodo);
     if (h1 && location.hash) { h1.setAttribute('tabindex', '-1'); try { h1.focus({ preventScroll: true }); } catch (e) {} }
   }
   window.addEventListener('hashchange', alCambiarRuta);
+
+  function pintarFinales() {
+    var fs = guardado.get('finales') || '', n = 0;
+    $$('.finales-lista li').forEach(function (li) {
+      var ok = fs.indexOf(li.dataset.final) >= 0; if (ok) n++;
+      li.classList.toggle('descubierto', ok);
+      li.setAttribute('aria-label', ok ? 'Descubierto: ' + $('.fin-nombre', li).textContent : 'Final por descubrir');
+    });
+    var c = $('#finales-n'); if (c) c.textContent = n;
+    var pista = $('#finales-pista');
+    if (pista && n === 3) pista.textContent = '¡Descubriste los tres finales! Escuchaste todas las voces posibles de Valentina.';
+  }
 
   /* ---------- etapas del día ---------- */
   var CAPS = {
@@ -563,11 +591,11 @@
      ENSAMBLE DEL PREGÓN (nodo 22)
      ========================================================== */
   var CLIPS = {
-    'mem-abuela': 'nodo04.mp3', 'mem-barrio': 'despertar.mp3',
-    'rit-metal': 'nodo11.mp3', 'rit-eco': 'nodo13.mp3',
-    'act-cercana': 'nodo19.mp3', 'act-festiva': 'nodo20.mp3'
+    'mem-abuela': 'canto-abuela.mp3', 'mem-barrio': 'canto-barrio.mp3',
+    'rit-metal': 'canto-metal.mp3', 'rit-eco': 'canto-eco.mp3',
+    'act-cercana': 'canto-cercana.mp3', 'act-festiva': 'canto-festiva.mp3'
   };
-  var CLIP_BASE = { mem: 'nodo04.mp3', rit: 'nodo11.mp3', act: 'nodo19.mp3' };
+  var CLIP_BASE = { mem: 'canto-abuela.mp3', rit: 'canto-metal.mp3', act: 'canto-cercana.mp3' };
   var TXT = {
     'mem-abuela': 'la paciencia de su abuela', 'mem-barrio': 'el silencio del barrio',
     'rit-metal': 'el golpe metálico', 'rit-eco': 'el eco largo',
@@ -624,7 +652,7 @@
       var k = b.dataset.pieza;
       sumarPieza(k); iluminar(k);
       if (silencio) { iluminar(null); return; }
-      tocarClip(clipDe(k), 6, volverAlFondo);
+      tocarClip(clipDe(k), 7, volverAlFondo);
     });
   });
   var todo = $('#ens-todo');
@@ -636,7 +664,7 @@
     (function siguiente() {
       if (i >= cola.length) { volverAlFondo(); return; }
       var k = cola[i++]; iluminar(k);
-      tocarClip(clipDe(k), 5, siguiente);
+      tocarClip(clipDe(k), 7, siguiente);
     })();
   });
   function reiniciarEnsamble() {
@@ -703,7 +731,16 @@
       ctx.fillStyle = '#3A2535'; ctx.font = '700 72px Caveat, cursive'; ctx.fillText('El eco del pregón', 540, 1160);
       ctx.font = '600 32px Montserrat, sans-serif'; ctx.fillText('@eco.del.pregon · #MiPrimerPregón', 540, 1222);
     };
+    var archivo = null, prepT = null;
+    var prepararArchivo = function () {
+      clearTimeout(prepT);
+      prepT = setTimeout(function () {
+        if (!cv.toBlob) return;
+        cv.toBlob(function (blob) { if (blob && window.File) archivo = new File([blob], 'mi-primer-pregon.png', { type: 'image/png' }); }, 'image/png');
+      }, 250);
+    };
     var mostrarBotones = function () {
+      prepararArchivo();
       dl.hidden = false;
       if (navigator.canShare && window.File) {
         try { if (navigator.canShare({ files: [new File([''], 'x.png', { type: 'image/png' })] })) sh.hidden = false; } catch (e) {}
@@ -720,11 +757,11 @@
     /* la imagen se genera recién al descargar (no en cada tecla) */
     dl.addEventListener('click', function () { try { dl.href = cv.toDataURL('image/png'); } catch (e) {} });
     sh.addEventListener('click', function () {
-      cv.toBlob(function (blob) {
-        if (!blob) return;
-        var f = new File([blob], 'mi-primer-pregon.png', { type: 'image/png' });
+      var compartir = function (f) {
         navigator.share({ files: [f], title: 'Mi primer pregón', text: '#MiPrimerPregón @eco.del.pregon' }).catch(function () {});
-      }, 'image/png');
+      };
+      if (archivo) { compartir(archivo); return; }   // ya preparado: se comparte en el mismo toque
+      cv.toBlob(function (blob) { if (blob) compartir(new File([blob], 'mi-primer-pregon.png', { type: 'image/png' })); }, 'image/png');
     });
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(dibujarTarjeta); else dibujarTarjeta();
   }
@@ -744,7 +781,7 @@
       pin.hidden = false;
       pin.style.left = z[0] + '%'; pin.style.top = z[1] + '%'; pin.style.width = z[2] + '%'; pin.style.height = z[3] + '%';
       var h1 = $('h1', nodoActual());
-      donde.textContent = 'Estás aquí: ' + (h1 ? h1.textContent : 'nodo ' + n);
+      donde.textContent = 'Estás aquí: ' + (h1 ? h1.textContent : 'escena ' + n);
     } else { pin.hidden = true; donde.textContent = 'Recorrido completo de la jornada.'; }
     var NOM = { mem: 'Memoria', pal: 'Corazón', rit: 'Ritmo', act: 'Actitud' };
     var TX = { 'mem-abuela': 'la abuela', 'mem-barrio': 'el barrio', 'pal-ternura': 'ternura', 'pal-orgullo': 'orgullo', 'pal-alegria': 'alegría', 'pal-valentia': 'valentía', 'rit-metal': 'golpe metálico', 'rit-eco': 'eco largo', 'act-cercana': 'cercana', 'act-festiva': 'festiva' };
@@ -871,5 +908,6 @@
     var nodo = nodoActual();
     etapaPrevia = etapaDe(nodo);
     reproducirNodo(); alEntrar(nodo); centrarPanos(nodo); precargar(nodo);
+    if (nodo.id === 'nodo26') pintarFinales();
   });
 })();
